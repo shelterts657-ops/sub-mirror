@@ -1,0 +1,29 @@
+name: sync-sub
+on:
+  schedule: [{cron: "*/30 * * * *"}]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch
+        env:
+          UPSTREAM: ${{ secrets.UPSTREAM }}
+        run: |
+          set -euo pipefail
+          test -n "$UPSTREAM"
+          curl -fsSL --retry 3 --max-time 30 "$UPSTREAM" -o sub.new
+          test -s sub.new
+      - name: commit
+        run: |
+          set -euo pipefail
+          if cmp -s sub.new sub.txt 2>/dev/null; then rm sub.new; exit 0; fi
+          mv sub.new sub.txt
+          git config user.name  github-actions
+          git config user.email actions@github.com
+          git add sub.txt
+          git commit -m "sync $(date -u +%FT%TZ) [skip ci]"
+          git push
